@@ -18,6 +18,7 @@ vanilla-JS Kanban board — no database, no build tooling, no auth.
 - A Kanban board frontend (`frontend/index.html`) with drag-and-drop status
   changes, a create/edit modal, loading/empty/error states, and filter
   buttons (All / Done / Overdue / Upcoming).
+- Possibility to add comments to tasks.
 
 ## Tech Stack
 
@@ -80,7 +81,7 @@ actually resolved in your environment, and update the pins if they drift.
 ```bash
 cd backend
 source venv/bin/activate
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --host=0.0.0.0 --port 8000
 ```
 
 The API listens on `http://localhost:8000` by default.
