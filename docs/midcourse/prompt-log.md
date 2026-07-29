@@ -49,6 +49,17 @@ AI returned:
 **Accepted as-is.**
 
 **Prompt 2 — User Stories**
+
+*Weak prompt (first attempt):*
+> "Generate user stories for my overdue date filter feature in my Task Tracker application."
+
+This is weak: no user-role constraint, no output format, no example to
+match structure/quality against, no explicit scope boundary (nothing
+stopping the model from inventing login/notifications/mobile stories), and
+no instruction to include a failure case. Rerunning it verbatim twice could
+plausibly produce two structurally different story sets.
+
+*Rewritten (stronger) prompt actually used:*
 Generate user stories for the "Due dates + overdue filter" feature in the same format and quality as this example.
 
 Example: 
