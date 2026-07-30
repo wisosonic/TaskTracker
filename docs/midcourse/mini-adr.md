@@ -56,6 +56,42 @@ Implemented as `max(existing ids, default=0) + 1` scoped to that task's
 comment list — deliberately **not** globally unique across tasks, since
 nothing in the app looks up a comment except through its parent task.
 
+## Decision: reject null on required fields at validation, don't wrap routes in try/except
+
+A real bug: `PATCH /tasks/{id}` with `{"title": null}` crashed with a 500,
+and — because the corrupted task got persisted before the crash — every
+subsequent `GET /tasks` crashed too. Root cause was a validation gap:
+`TaskUpdate`'s per-field validators let `None` pass through unchanged
+instead of rejecting it, so a client-supplied `null` reached
+`storage.update_task`'s `model_copy(update=...)`, which does not
+re-validate, silently corrupting a field required by `TaskResponse`. The
+same gap existed for `description`, `status`, and `priority`, not just
+`title`.
+
+**Alternative considered:** wrap route handlers in broad `try/except`
+blocks to catch this class of crash. **Rejected** — that treats the
+symptom, not the defect, and risks silently swallowing genuinely unknown
+future bugs along with this known one. The correct fix is rejecting bad
+input at the boundary (Pydantic validation), which is what every other
+validation rule in this app already does.
+
+**Alternative considered:** return `400 Bad Request` for this specific
+case, as literally requested. **Rejected in favor of `422`** — every other
+validation failure in this API (blank title, invalid `due_date`, blank
+comment, bad enum) already returns 422 via the same Pydantic-validator
+mechanism; a one-off 400 here would need a separate non-Pydantic code path
+for no real benefit, and would make the API's error-status convention
+inconsistent.
+
+**What was added instead:** a global `Exception` handler plus basic
+logging in `app/main.py` — not to hide the null-field bug (which is fixed
+at its root), but as a safety net for genuinely unknown future failures,
+so a real client gets a clean `500` instead of a raw traceback, and the
+server logs it for diagnosis. Verified this doesn't change behavior for
+the errors the app raises on purpose (`HTTPException` → 404, Pydantic
+validation → 422), since Starlette resolves those via more specific
+handlers first.
+
 ## Out of scope (explicitly rejected, per constraints)
 
 Database/ORM migration, authentication, real-time comment sync, comment

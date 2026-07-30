@@ -1,11 +1,16 @@
+import logging
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app import storage
 from app.business_rules import to_task_out, validate_status_transition
 from app.models import CommentCreate, TaskCreate, TaskOut, TaskPriority, TaskStatus, TaskUpdate
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("task_tracker")
 
 app = FastAPI(
     title="Task Tracker API",
@@ -19,6 +24,12 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 @app.get("/health")

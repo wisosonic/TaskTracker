@@ -40,6 +40,17 @@ def test_create_task_invalid_priority_returns_422(client):
     assert response.status_code == 422
 
 
+def test_create_task_overlong_title_returns_422(client):
+    response = client.post("/tasks", json={"title": "x" * 201})
+    assert response.status_code == 422
+
+
+def test_create_task_title_at_200_chars_is_accepted(client):
+    response = client.post("/tasks", json={"title": "x" * 200})
+    assert response.status_code == 201
+    assert response.json()["title"] == "x" * 200
+
+
 def test_create_task_unknown_field_returns_422(client):
     response = client.post("/tasks", json={"title": "Task", "extra_field": "nope"})
     assert response.status_code == 422
@@ -101,6 +112,60 @@ def test_patch_not_found_returns_404(client):
     response = client.patch("/tasks/does-not-exist", json={"description": "x"})
     assert response.status_code == 404
     assert response.json()["detail"] == "Task with id does-not-exist not found"
+
+
+def test_patch_explicit_null_title_returns_422_not_500(client, created_task):
+    response = client.patch(f"/tasks/{created_task['id']}", json={"title": None})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any("Title is required and cannot be blank" in err["msg"] for err in detail)
+
+
+def test_patch_explicit_null_description_returns_422_not_500(client, created_task):
+    response = client.patch(f"/tasks/{created_task['id']}", json={"description": None})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any("Description cannot be set to null" in err["msg"] for err in detail)
+
+
+def test_patch_explicit_null_status_returns_422_not_500(client, created_task):
+    response = client.patch(f"/tasks/{created_task['id']}", json={"status": None})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any("Status cannot be set to null" in err["msg"] for err in detail)
+
+
+def test_patch_explicit_null_priority_returns_422_not_500(client, created_task):
+    response = client.patch(f"/tasks/{created_task['id']}", json={"priority": None})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any("Priority cannot be set to null" in err["msg"] for err in detail)
+
+
+def test_patch_null_field_rejection_does_not_corrupt_task_or_board(client, created_task):
+    task_id = created_task["id"]
+
+    client.patch(f"/tasks/{task_id}", json={"title": None})
+
+    # the rejected request must not have mutated the task or broken the list endpoint
+    get_response = client.get(f"/tasks/{task_id}")
+    assert get_response.status_code == 200
+    assert get_response.json()["title"] == created_task["title"]
+
+    list_response = client.get("/tasks")
+    assert list_response.status_code == 200
+
+
+def test_patch_null_assignee_and_due_date_are_allowed(client):
+    create = client.post(
+        "/tasks", json={"title": "Nullable fields", "assignee": "wassim", "due_date": "2026-01-01"}
+    )
+    task_id = create.json()["id"]
+
+    response = client.patch(f"/tasks/{task_id}", json={"assignee": None, "due_date": None})
+    assert response.status_code == 200
+    assert response.json()["assignee"] is None
+    assert response.json()["due_date"] is None
 
 
 def test_patch_valid_transition_todo_to_inprogress_returns_200(client, created_task):

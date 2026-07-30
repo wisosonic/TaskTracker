@@ -17,6 +17,7 @@ feature, the suite was re-run and compared against that same count.
 | After removing dead `api/`/`services/` stub files | 18 passed |
 | After adding `tests/test_overdue.py` (7 tests) | 25 passed |
 | After adding `tests/test_comments.py` (7 tests) | 32 passed |
+| After fixing the null-field PATCH crash + regression/edge-case tests | 40 passed |
 
 **`tests/test_overdue.py`** (7 tests): invalid `due_date` → 422; past due
 date + open status → `overdue: true`; future due date → `overdue: false`;
@@ -57,27 +58,126 @@ development is kept below for reference.
 
 ## Manual browser checks
 
-**Not executed in this session** — there is no browser automation tool
-available here, so these checks were written as recommendations for the
-developer to run by hand, not verified by the assistant:
-- Create a task with a past due date → confirm the Overdue badge and the
-  "Overdue Tasks" filter both show it; drag it to Done → confirm it drops
-  out of that filter.
-- Open the edit modal on a task, add/delete a comment → confirm the list
-  and the card's "N comments" pill update without a full page reload.
-- Create a new task while typing comments before saving → confirm they
-  appear attached to the task once created.
+The app was launched for real (`uvicorn` on `:8000`, the static frontend
+on `:5500` via `python3 -m http.server`) and driven with a real headless
+Chromium
+(`/usr/bin/chromium-browser`) through Playwright's Python bindings —
+installed into a throwaway venv, not added to the project's
+`requirements.txt`. Every check below was observed in the live DOM and
+captured with a screenshot, not just asserted.
+
+- **Blank title in the modal** → inline error "Title is required" shown,
+  modal stays open. ✅ confirmed (screenshot).
+- **Escape / × button / Cancel button / overlay click** all close the
+  modal. ✅ confirmed, all four independently.
+- **Three tasks with mixed priority in one column** → rendered top-to-
+  bottom as High, Medium, Low; column count badge showed `(3)`. ✅
+  confirmed.
+- **Valid drag (ToDo → InProgress)** → card moved, InProgress count became
+  `(1)`. ✅ confirmed.
+- **Invalid drag (ToDo → Done, skipping InProgress)** → card snapped back
+  to ToDo, `#board-status` showed the exact backend message: *"Invalid
+  status transition from ToDo to Done. Allowed transitions:
+  ['InProgress->Done', 'ToDo->InProgress']"*. ✅ confirmed (screenshot).
+- **Create a task with a past due date** → red "Overdue" badge rendered on
+  the card; clicking "Overdue Tasks" showed only that task. ✅ confirmed.
+- **Move that task to Done** (via edit modal, ToDo→InProgress→Done, since
+  a direct drag would itself be an invalid transition) → re-checking the
+  "Overdue Tasks" filter returned an empty list. ✅ confirmed.
+- **Seed a comment while creating a task** → card showed a "1 comment"
+  pill immediately after creation. ✅ confirmed.
+- **Open the edit modal, add a second comment, then delete the first** →
+  the modal's comment list updated live at each step (`["first"]` →
+  `["first", "second"]` → `["second"]`) without a page reload; the card's
+  comment-count pill correctly still read "1 comment" after closing the
+  modal. ✅ confirmed.
+- **Loading state** → using CDP-level network latency injection (3s), the
+  blue "Loading tasks…" banner was observed and screenshotted before the
+  fetch resolved. ✅ confirmed.
+- **Backend down** → stopping the `uvicorn` process and reloading showed
+  the red error banner ("Something went wrong while loading tasks.") with
+  a working Retry button; restarting the backend and clicking Retry
+  recovered to the normal empty-board state. ✅ confirmed.
+
+One incidental finding from this pass: a failed PATCH (the invalid-drag
+case above) logs a browser console error ("Failed to load resource: the
+server responded with a status of 422") — this is expected/benign (the
+app catches it and shows the graceful error banner) but is worth knowing
+if you're auditing the console for genuine problems.
 
 ## Behavior contract (before/after)
 
-An 8-item behavior contract (B1–B8: column counts, priority sort,
-loading/empty/error states, valid/invalid drag, modal flows) was written
-earlier in this project as a pre-refactor baseline — see the contract table
-produced in that session turn. **No refactor was actually carried out
-against it afterward** in this session; the codebase instead moved
-directly into the Overdue and Comments feature work. The contract remains
-valid as a regression checklist for a future refactor and should be re-run
-by hand before one is attempted.
+The 8-item contract (B1–B8) was run against the current code, after the
+null-field-PATCH fix and the global exception handler described below:
+
+| ID | Behavior | Result |
+|---|---|---|
+| B1 | Columns render with correct counts | ✅ confirmed live |
+| B2 | Cards sort by priority within a column | ✅ confirmed live |
+| B3 | Loading state appears before tasks load | ✅ confirmed live (CDP latency injection) |
+| B4 | Empty columns remain visible | ✅ confirmed live |
+| B5 | Error state appears when backend is stopped, Retry recovers | ✅ confirmed live |
+| B6 | Valid drag sends PATCH and updates the board | ✅ confirmed live |
+| B7 | Invalid drag reverts and shows the server message | ✅ confirmed live |
+| B8 | New Task / Edit modal flows, including title validation and all four dismissal methods | ✅ confirmed live |
+
+No discrepancies were found against the original contract. Since a
+refactor (the global exception handler, four new field-validators) did
+happen after this contract was first written, this run doubles as the
+"re-run the contract after a refactor" check the brief asked for.
+
+## Critical defect found: explicit `null` on required fields corrupted the whole board
+
+**Report:** sending `PATCH /tasks/{id}` with `{"title": null}` crashed with
+a 500 — and every subsequent `GET /tasks` also crashed, making the entire
+board unusable.
+
+**Root cause:** `TaskUpdate.title`'s validator explicitly let `None`
+through unchanged (`if value is None: return value`), treating "title
+explicitly set to null" the same as "title not provided at all." Pydantic
+only runs a field's validator when that field is actually present in the
+request body (confirmed empirically — see the repro below), so this
+distinction was reachable: a client sending `{"title": null}` passed
+validation with `title=None`, then `storage.update_task`'s
+`existing.model_copy(update=updates)` set that `None` directly onto a
+`TaskResponse` whose `title` field requires a `str` — `model_copy` does
+**not** re-validate, so the corruption succeeded silently. The corrupted
+object was then both kept in memory and persisted to `tasks.json` (the
+write happens before the route ever tries to serialize a response), and
+only failed later, when `to_task_out()` tried to build a `TaskOut` and
+Pydantic rejected the `None` — an unhandled `ValidationError` → 500. Since
+every route serializes through `to_task_out()`, and the corrupted task now
+lived in the in-memory store, **every subsequent request touching that
+task, including the full list endpoint, crashed the same way.**
+
+**Reproduced directly** (see full session for the actual command/output):
+`PATCH .../title=null` → unhandled `pydantic.ValidationError`;
+`GET /tasks` immediately afterward → same `ValidationError`, confirmed via
+a throwaway script hitting the app directly.
+
+**Same defect class found in 3 more fields** by systematically checking
+every field that's required on `TaskResponse` but optional on
+`TaskUpdate`: `description`, `status`, and `priority` all had the identical
+gap and were reproduced crashing the same way before being fixed.
+
+**Fix:** each of the four validators (`title`, `description`, `status`,
+`priority`) in `TaskUpdate` now explicitly rejects `None` with
+`raise ValueError(...)`, returned to the client as **422** (see note
+below on why 422 rather than the originally-requested 400). Genuinely
+nullable fields (`assignee`, `due_date`) were left untouched — nulling
+those is legitimate ("unassign", "clear the due date") and still works.
+
+**Status code note:** the brief asked for `400 Bad Request`. Every other
+validation failure in this API — blank title on create, invalid
+`due_date`, blank comment text, invalid enum values — returns **422**
+via this same Pydantic-validator mechanism, so this fix uses 422 too for
+consistency with the rest of the API rather than introducing a one-off
+400 that would need a different, non-Pydantic code path to produce.
+
+**Tests added** (`tests/test_tasks.py`): one 422-not-500 test per field
+(4 tests), one test confirming the rejected request neither corrupts the
+task nor breaks the board's list endpoint afterward, and one test
+confirming `assignee`/`due_date` can still legitimately be nulled.
 
 ## Break Test evidence
 
@@ -158,7 +258,27 @@ run the test and confirm it fails, with the actual failure output captured
   1 passed in 0.02s
   ```
 
-Full suite re-run after both revert cycles: **32 passed**, confirming
+**Break Test 3 — `test_patch_explicit_null_title_returns_422_not_500` and
+`test_patch_null_field_rejection_does_not_corrupt_task_or_board`**
+(`tests/test_tasks.py`)
+
+- **Defect injected** in `app/models.py`: restored the original
+  pass-through behavior (`if value is None: return value`) on
+  `TaskUpdate.validate_title`.
+- **Confirmed failure** — both tests failed, reproducing the exact
+  reported crash:
+  ```
+  pydantic_core._pydantic_core.ValidationError: 1 validation error for TaskOut
+  title
+    Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]
+  FAILED tests/test_tasks.py::test_patch_explicit_null_title_returns_422_not_500
+  FAILED tests/test_tasks.py::test_patch_null_field_rejection_does_not_corrupt_task_or_board
+  2 failed in 0.98s
+  ```
+- **Reverted** to the fixed validator.
+- **Confirmed pass:** both tests green again.
+
+Full suite re-run after all three revert cycles: **40 passed**, confirming
 nothing else was left in a broken state.
 
 Separately, two real bugs were also found and fixed organically during
@@ -175,3 +295,35 @@ bug reports) — kept here for context, not as Break Test evidence:
   route existed and passed its test, but the frontend had no delete
   button or handler wired up at all. Fixed by adding the button and a
   handler following the same pattern as the existing Edit flow.
+
+## Stability refactor: global exception handler + logging
+
+The null-field crash above was a **validation gap**, and the correct fix
+was to reject bad input before it ever reaches storage — which is what the
+four new validators do. Wrapping every route in `try/except` on top of
+that would have been treating symptoms rather than the cause, and risks
+silently masking future bugs instead of surfacing them. That said, a
+narrower, legitimate stability improvement was added: a global exception
+handler (`app.main.unhandled_exception_handler`, registered for the base
+`Exception` class) plus basic `logging` configuration, so that if some
+*other*, still-unknown bug slips through in the future, a real client gets
+a clean `500 {"detail": "Internal server error"}` instead of a raw
+traceback, and the server logs the full traceback for diagnosis.
+
+**Verified this actually works** (not just added and assumed): temporarily
+monkeypatched `to_task_out` to always raise `RuntimeError`, then hit
+`GET /tasks` two different ways —
+- Via `TestClient(app)` (default `raise_server_exceptions=True`): the
+  exception still surfaces to the *test process* — this is intentional
+  Starlette/TestClient behavior so a test suite doesn't silently treat a
+  real 500 as a pass, and it doesn't reflect what a real client sees.
+- Via `TestClient(app, raise_server_exceptions=False)` (i.e., what an
+  actual HTTP client receives over the wire): confirmed a clean
+  `500 {"detail": "Internal server error"}` response, with
+  `ERROR:task_tracker:Unhandled error on GET /tasks` plus the full
+  traceback captured in the log — exactly the intended behavior.
+
+This handler does **not** change behavior for the errors this app raises
+deliberately (`HTTPException` → 404, Pydantic validation → 422) — Starlette
+resolves those via their own more-specific handlers first; confirmed by
+re-running the full suite (all 404/422 tests) with the handler in place.

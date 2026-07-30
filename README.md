@@ -19,6 +19,10 @@ vanilla-JS Kanban board — no database, no build tooling, no auth.
   changes, a create/edit modal, loading/empty/error states, and filter
   buttons (All / Done / Overdue / Upcoming).
 - Possibility to add comments to tasks.
+- Required fields (`title`, `description`, `status`, `priority`) reject an
+  explicit `null` on `PATCH` with a `422`, instead of corrupting the task —
+  see "Error handling & validation" below. Genuinely optional fields
+  (`assignee`, `due_date`) can still be nulled to clear them.
 
 ## Tech Stack
 
@@ -44,7 +48,9 @@ backend/
       tasks.json          generated at runtime, not committed
   tests/
     conftest.py           pytest fixtures (isolated temp storage)
-    test_tasks.py          route tests
+    test_tasks.py          route tests (CRUD, status transitions, validation)
+    test_overdue.py        due date + overdue filter tests
+    test_comments.py       task comment tests
   requirements.txt
 frontend/
   index.html               Kanban board (fetches the API directly)
@@ -120,6 +126,24 @@ python3 -m http.server 5500
 Then open `http://localhost:5500/index.html`. The backend's CORS policy
 currently allows all origins, so this works regardless of which port or
 hostname you serve the frontend from.
+
+## Error handling & validation
+
+Every validation error in this API — blank/overlong title, invalid
+`due_date`, blank comment text, an invalid enum value, and explicit `null`
+on a required field — returns **422** with a descriptive `detail`,
+consistently, via Pydantic validators. There is no case where sending bad
+input is expected to crash the server: if you ever see a plain
+`500 {"detail": "Internal server error"}`, that's a genuinely unexpected
+bug (caught by a global exception handler and logged server-side for
+diagnosis), not intended behavior — please report it with the request
+that triggered it.
+
+A concrete example worth knowing: `PATCH /tasks/{id}` with
+`{"title": null}` (or `description`/`status`/`priority` set to `null`)
+returns `422` — those fields are required and can't be cleared. Setting
+`assignee` or `due_date` to `null` is fine and clears them, since those are
+genuinely optional.
 
 ## Running the tests
 

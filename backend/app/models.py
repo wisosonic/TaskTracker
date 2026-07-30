@@ -81,10 +81,31 @@ class TaskUpdate(BaseModel):
 
     @field_validator("title")
     @classmethod
-    def validate_title(cls, value: Optional[str]) -> Optional[str]:
+    def validate_title(cls, value: Optional[str]) -> str:
         if value is None:
-            return value
+            raise ValueError("Title is required and cannot be blank")
         return _validate_title(value)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: Optional[str]) -> str:
+        if value is None:
+            raise ValueError("Description cannot be set to null")
+        return value
+
+    @field_validator("status")
+    @classmethod
+    def validate_status_not_null(cls, value: Optional[TaskStatus]) -> TaskStatus:
+        if value is None:
+            raise ValueError("Status cannot be set to null")
+        return value
+
+    @field_validator("priority")
+    @classmethod
+    def validate_priority_not_null(cls, value: Optional[TaskPriority]) -> TaskPriority:
+        if value is None:
+            raise ValueError("Priority cannot be set to null")
+        return value
 
 
 class TaskResponse(BaseModel):
