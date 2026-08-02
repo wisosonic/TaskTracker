@@ -4,99 +4,131 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A learning project: a REST API (FastAPI) + a vanilla-JS Kanban frontend for
+A learning project (Module 4 Task Tracker): a REST API (FastAPI) + a vanilla-JS Kanban frontend for
 tracking tasks. No database (JSON-file persistence), no auth, no frontend
 build tooling — deliberately kept minimal.
 
-## Commands
+## 1. Tech stack
 
-All backend commands run from `backend/` with the venv active:
+- Python 3.11 (verified: `backend/venv` reports 3.11.2)
+- FastAPI 0.115.6
+- Pydantic v2 (2.10.4)
+- Uvicorn 0.34.0 (`uvicorn[standard]`)
+- pytest 8.3.4
+- httpx 0.28.1 (used via FastAPI's `TestClient` in tests)
+- python-dotenv 1.0.1 (`.env` config, see `config.py`)
+- Frontend: vanilla JavaScript, single static file (`frontend/index.html`),
+  no framework, no build step
+
+## 2. Run command
 
 ```bash
 cd backend
-python3 -m venv venv && source venv/bin/activate   # first time only
-pip install -r requirements.txt
-
-uvicorn app.main:app --reload --host=0.0.0.0 --port 8000   # run the API
-python -m pytest tests/ -v                                  # run all tests
-python -m pytest tests/test_tasks.py -v                     # single test file
-python -m pytest tests/test_tasks.py::test_name -v          # single test
+source venv/bin/activate
+uvicorn app.main:app --reload --port 8000
 ```
 
-Frontend is a static file, served (not opened via `file://`, which breaks `fetch()`):
+Verified: `runner.sh` and `README.md` both actually run this with an added
+`--host=0.0.0.0` (`uvicorn app.main:app --reload --host=0.0.0.0 --port 8000`)
+so the API is reachable from other devices on the network. Add that flag if
+you need network access; the shorter form above is host-local only.
+
+## 3. Test command
 
 ```bash
-cd frontend
-python3 -m http.server 5500   # then open http://localhost:5500/index.html
+cd backend
+source venv/bin/activate
+pytest -v
 ```
 
-`./runner.sh` from the repo root does both (venv setup, backend in background, frontend server).
+Verified: `README.md` instead documents `python -m pytest tests/ -v` (module
+invocation with an explicit `tests/` path). Both run the same suite from
+`backend/` with the venv active; `pytest -v` depends on `pytest` being on
+`PATH` inside the venv.
 
-Health check: `curl -i http://localhost:8000/health`. Swagger UI at `http://localhost:8000/docs`.
+## 4. Architecture summary
 
-Tests run against an isolated temp JSON file (`tests/conftest.py` monkeypatches
-`storage.DATA_FILE` to a `tmp_path`), so the suite never touches real data in
-`backend/app/data/tasks.json`.
-
-## Architecture
-
-Backend layering (`backend/app/`), each module with one job:
-
-- `main.py` — FastAPI app and every route. Routes stay thin: validate via
+Backend (`backend/app/`):
+- `main.py` — FastAPI app instance and every route (`/health`, `/tasks`
+  CRUD, `/tasks/{id}/comments` sub-resource). Routes stay thin: validate via
   the payload model, call `storage`, call `business_rules.to_task_out`,
-  return. A global `Exception` handler logs and returns a generic 500 for
-  anything unexpected — `HTTPException` (404) and Pydantic validation (422)
-  are resolved by more specific handlers first and are unaffected by it.
-- `models.py` — Pydantic models. `TaskCreate`/`TaskUpdate` are request
-  models with `extra="forbid"`; `TaskResponse` is what's actually persisted;
-  `TaskOut(TaskResponse)` is response-only, adding computed fields
-  (`overdue`, `comments_count`) that are never written to disk.
-- `business_rules.py` — the only place with domain logic: status-transition
-  validation (`ToDo -> InProgress -> Done`, no skipping, no leaving `Done`)
-  and `compute_overdue()` (past due_date AND not Done). `compute_overdue` is
-  called from both the `?overdue=` filter (storage.py) and response
-  serialization (`to_task_out`) — one function, so the two can't drift.
-- `storage.py` — persistence. In-memory dict (`_tasks`) is the source of
-  truth during a process's lifetime; every mutation calls `_save_tasks()`
-  to flush the whole dict to `app/data/tasks.json`. No partial writes, no
-  migrations — the file is just a serialized dump of the dict.
-- `config.py` — `PORT`/`APP_ENV` from `.env` via `python-dotenv`.
+  return. A global `Exception` handler returns a generic 500 for anything
+  unexpected.
+- `models.py` — Pydantic models. `TaskCreate`/`TaskUpdate` (`extra="forbid"`)
+  are request models; `TaskResponse` is what's persisted; `TaskOut(TaskResponse)`
+  adds response-only computed fields (`overdue`, `comments_count`).
+  `Comment`/`CommentCreate` model task comments.
+- `business_rules.py` — **task rules live here**: `VALID_TRANSITIONS` (the
+  status-transition whitelist) and `compute_overdue()`. The only module with
+  domain logic.
+- `storage.py` — JSON-file persistence. An in-memory dict is the source of
+  truth for a process's lifetime; every mutation flushes the whole dict to
+  `app/data/tasks.json`.
+- `config.py` — `PORT`/`APP_ENV` from `.env`.
 
-Key invariant: **required fields reject explicit `null` on `PATCH`.**
-`TaskUpdate`'s field validators raise on `None` for `title`/`description`/
-`status`/`priority` (422), rather than letting `None` flow into
-`storage.update_task`'s `model_copy(update=...)`, which does not re-validate
-and would silently corrupt the persisted task. `assignee`/`due_date` are
-genuinely optional and nulling them is fine. See
-`docs/midcourse/mini-adr.md` for the incident that motivated this and why a
-broad `try/except` was rejected in favor of fixing validation at the
-boundary.
+Frontend:
+- `frontend/index.html` — single self-contained file (HTML/CSS/JS), no
+  framework, no build step. Talks to the API directly via `fetch()`.
 
-Comments (`Comment`/`CommentCreate`) are managed through dedicated
-`POST/DELETE /tasks/{id}/comments[/{comment_id}]` endpoints, not through
-`PATCH /tasks/{id}` — `TaskUpdate` intentionally has no `comments` field.
-Comment ids are integers scoped per-task (`max(existing, default=0) + 1`),
-not globally unique.
+Tests (`backend/tests/`):
+- `conftest.py` — fixtures; monkeypatches `storage.DATA_FILE` to a
+  `tmp_path` so tests never touch real data.
+- `test_tasks.py` — CRUD routes, status-transition validation, null-field
+  validation.
+- `test_overdue.py` — due-date / overdue-filter behavior.
+- `test_comments.py` — comment endpoints.
 
-The frontend (`frontend/index.html`) is a single self-contained file
-(HTML/CSS/JS, no framework) that talks to the API directly via `fetch()`.
-Backend CORS allows all origins, so it works regardless of what port serves it.
+## 5. Business rules (as implemented in `business_rules.py`)
 
-## Business rules that must not be violated
-- valid transactions: ToDo -> InProgress -> InProgress -> Done. No skipping, no leaving Done.
-- Invalid transactions: ToDo -> Done, InProgress -> ToDo, Done -> InProgress, Done -> ToDo
-- Invalid transactions return 422
-- Title is required, trimmed and non empty
-- frontend must keep loading, empty, error and populated states
-- frontend status values must stay ToDo, InProgress, Done
+Status values (`models.py::TaskStatus`): `ToDo`, `InProgress`, `Done`.
 
-## Do not:
-- Do not add authentication
-- Do not introduce a database without asking
-- Do not change public response shapes without explicit approval
-- Do not remove test to make CI pass
-- Do not run destructuve shell commands without explicit confirmation
-- Do not use always allow for board shell permissions
+Valid transitions (`business_rules.py::VALID_TRANSITIONS`) — exactly these
+two, nothing else:
+- `ToDo -> InProgress`
+- `InProgress -> Done`
+
+Confirmed by `test_patch_same_status_returns_422` and
+`test_patch_invalid_transition_done_to_inprogress_returns_422`:
+- No skipping (`ToDo -> Done` is rejected)
+- No re-entering the same status (`InProgress -> InProgress` is rejected —
+  not treated as a no-op)
+- No leaving `Done` (`Done -> InProgress`, `Done -> ToDo` rejected)
+- Every invalid transition returns `422`
+
+Note: an earlier version of this file described the sequence as
+"ToDo -> InProgress -> InProgress -> Done", which reads as though staying in
+`InProgress` were itself a valid transition. `VALID_TRANSITIONS` and
+`test_patch_same_status_returns_422` confirm that's not the case — corrected
+above.
+
+Title: required, trimmed, non-empty (`models.py::_validate_title`), max 200
+characters.
+
+`PATCH` null-field rule: `title`/`description`/`status`/`priority` reject an
+explicit `null` (422) via field validators on `TaskUpdate`; `assignee`/
+`due_date` are genuinely optional and can be nulled. See
+`docs/midcourse/mini-adr.md` for the incident that motivated this.
+
+## 6. UI states and CORS
+
+Frontend board states (`frontend/index.html`, `setBoardStatus()`):
+`loading`, `error`, `empty`, and populated/`ready`. All four must be kept —
+do not collapse or remove any of them.
+
+CORS (`main.py`): `allow_origins=["*"]`, methods
+`GET`/`POST`/`PATCH`/`DELETE`, header `Content-Type` — all origins are
+allowed, so the frontend works regardless of which port serves it.
+
+## 7. Do not
+
+- Do not add authentication.
+- Do not introduce a database without asking.
+- Do not add or change deployment steps without asking.
+- Do not make major UI changes without asking.
+- Do not change public response shapes without explicit approval.
+- Do not remove tests to make CI pass.
+- Do not run destructive shell commands without explicit confirmation.
+- Do not use "always allow" for shell permissions.
 
 ## Docs worth knowing about
 
@@ -105,6 +137,5 @@ Backend CORS allows all origins, so it works regardless of what port serves it.
   overdue filter, comments, and the null-field validation fix.
 - `user-stories.md`, `reflection.md`, `verification.md`, `prompt-log.md` —
   requirements and process history for this course project.
-
 
 @README.md
