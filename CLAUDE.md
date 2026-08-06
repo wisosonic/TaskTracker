@@ -107,7 +107,7 @@ characters.
 `PATCH` null-field rule: `title`/`description`/`status`/`priority` reject an
 explicit `null` (422) via field validators on `TaskUpdate`; `assignee`/
 `due_date` are genuinely optional and can be nulled. See
-`docs/midcourse/mini-adr.md` for the incident that motivated this.
+`docs/final/mini-adr.md` for the incident that motivated this.
 
 ## 6. UI states and CORS
 
@@ -132,7 +132,7 @@ allowed, so the frontend works regardless of which port serves it.
 
 ## Docs worth knowing about
 
-`docs/midcourse/` has project-specific history and decisions:
+`docs/final/` has project-specific history and decisions:
 - `mini-adr.md` — architectural decisions and rejected alternatives for the
   overdue filter, comments, and the null-field validation fix.
 - `user-stories.md`, `reflection.md`, `verification.md`, `prompt-log.md` —
