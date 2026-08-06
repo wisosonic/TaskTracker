@@ -267,7 +267,9 @@ def delete_comment(task_id: str, comment_id: int) -> TaskOut:
             unique).
 
     Returns:
-        TaskOut: The task with the comment removed.
+        TaskOut: The task with the comment removed. Responds with 200 (not
+            204) since, unlike ``DELETE /tasks/{task_id}``, this route has
+            no ``status_code`` override and returns a body.
 
     Raises:
         HTTPException: 404 if no task with ``task_id`` exists, or if the

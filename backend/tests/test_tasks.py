@@ -156,6 +156,17 @@ def test_patch_null_field_rejection_does_not_corrupt_task_or_board(client, creat
     assert list_response.status_code == 200
 
 
+def test_patch_empty_body_is_noop(client, created_task):
+    response = client.patch(f"/tasks/{created_task['id']}", json={})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == created_task["title"]
+    assert body["description"] == created_task["description"]
+    assert body["status"] == created_task["status"]
+    assert body["priority"] == created_task["priority"]
+    assert body["updated_at"] == created_task["updated_at"]
+
+
 def test_patch_null_assignee_and_due_date_are_allowed(client):
     create = client.post(
         "/tasks", json={"title": "Nullable fields", "assignee": "wassim", "due_date": "2026-01-01"}
