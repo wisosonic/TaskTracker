@@ -28,9 +28,10 @@ source venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
 
-Verified: `runner.sh` and `README.md` both actually run this with an added
-`--host=0.0.0.0` (`uvicorn app.main:app --reload --host=0.0.0.0 --port 8000`)
-so the API is reachable from other devices on the network. Add that flag if
+Verified: `runner.sh` actually runs this with an added `--host=0.0.0.0`
+(`uvicorn app.main:app --reload --host=0.0.0.0 --port 8000`) so the API is
+reachable from other devices on the network. `README.md` documents the same
+flag as an optional addition, not its default command. Add that flag if
 you need network access; the shorter form above is host-local only.
 
 ## 3. Test command
@@ -41,10 +42,10 @@ source venv/bin/activate
 pytest -v
 ```
 
-Verified: `README.md` instead documents `python -m pytest tests/ -v` (module
-invocation with an explicit `tests/` path). Both run the same suite from
-`backend/` with the venv active; `pytest -v` depends on `pytest` being on
-`PATH` inside the venv.
+Verified: `README.md` documents the same `pytest -v` command, with
+`python -m pytest tests/ -v` (module invocation with an explicit `tests/`
+path) noted as a fallback if `pytest` isn't on `PATH`. Both run the same
+suite from `backend/` with the venv active.
 
 ## 4. Architecture summary
 
