@@ -131,11 +131,44 @@ allowed, so the frontend works regardless of which port serves it.
 - Do not run destructive shell commands without explicit confirmation.
 - Do not use "always allow" for shell permissions.
 
+## 8. Docker
+
+`Dockerfile` and `.dockerignore` live at the **repo root** (not
+`backend/`); the build context is the repo root, and the Dockerfile
+copies `backend/requirements.txt` and `backend/app` explicitly — nothing
+else in the repo reaches the image. Verified: the image was actually built
+and run (`docker build . && docker run ...`), not just inspected, and
+confirmed the process runs as a non-root `app` user and `GET /health`
+returns `200`.
+
+- Multi-stage build: a `builder` stage (`python:3.11-slim`) installs
+  dependencies into a venv; the runtime stage (also `python:3.11-slim`,
+  never `latest`) copies only that venv plus `app/` — no test deps,
+  `requirements.txt`, tests, docs, or frontend files ship in the image.
+  `pytest`/`httpx` from `backend/requirements.txt` are test-only and do
+  end up in the image today since there's a single requirements file;
+  see `docs/final/mini-adr.md` for the trade-off.
+- Runs as a non-root system user named `app` (`USER app` set immediately
+  before `CMD`); `chown -R app:app /app` happens before that switch so the
+  app can still write `app/data/tasks.json` at runtime.
+- `.dockerignore` patterns use `**/` prefixes (e.g. `**/__pycache__/`, not
+  bare `__pycache__/`) — confirmed empirically that a bare pattern only
+  matches at the build-context root, not nested paths like
+  `backend/app/__pycache__/`.
+- Task data written inside a running container
+  (`/app/app/data/tasks.json`) is **not** persisted outside it; no volume
+  is mounted by default.
+- No CI step builds, tests, or publishes this image — `ci.yml` only runs
+  `pytest`. See `README.md` section 5 for the actual build/run/verify
+  commands and section 9 for how this fits the project's
+  no-deployment-pipeline stance.
+
 ## Docs worth knowing about
 
 `docs/final/` has project-specific history and decisions:
 - `mini-adr.md` — architectural decisions and rejected alternatives for the
-  overdue filter, comments, and the null-field validation fix.
+  overdue filter, comments, the null-field validation fix, and the Docker
+  containerization design.
 - `user-stories.md`, `reflection.md`, `verification.md`, `prompt-log.md` —
   requirements and process history for this course project.
 

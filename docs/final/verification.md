@@ -356,3 +356,72 @@ taken on trust:
 
 All four checks confirmed the AI's claims; none required a correction to
 the CLAUDE.md diff before it was applied.
+
+## Docker containerization — verified interaction
+
+Claude Code was asked to add a `Dockerfile` and `.dockerignore` for the
+backend, then later to move both from `backend/` to the repo root. Both
+times, the claims weren't just written and assumed — they were checked
+against a real `docker build`/`docker run`, not just a read of the
+Dockerfile.
+
+**Image builds and runs on port 8000.** Verified by
+`docker build -t task-tracker:dev .` (exit 0, image written) followed by
+`docker run -d --name tt-dev -p 8000:8000 task-tracker:dev` → `docker ps`
+showed `Up ...` with `0.0.0.0:8000->8000/tcp`.
+
+**`GET /health` responds through the port mapping.** Verified by
+`curl -i http://localhost:8000/health` → `HTTP/1.1 200 OK`,
+`{"status":"ok","timestamp":"..."}`. (The very first attempt returned a
+connection error because curl ran before uvicorn had finished starting —
+a transient timing issue, not a Dockerfile defect; retrying a moment
+later succeeded consistently.)
+
+**Container runs as non-root.** Verified by `docker exec tt-dev whoami` →
+`app`, and `docker exec tt-dev id` → `uid=999(app) gid=999(app)
+groups=999(app)` — never `root`/`uid=0`.
+
+**Full CRUD works inside the container, not just `/health`.** Verified by
+`POST /tasks` (→ `201`, task JSON returned) followed by `GET /tasks` (→
+`200`, task present in the list) against the running container.
+
+**Non-root user can actually write task data.** Verified by inspecting
+the container's filesystem after the create above:
+`docker exec tt-dev ls -la /app/app/data/` showed `tasks.json` owned by
+`app:app`, and reading it showed the created task — confirming the
+`chown -R app:app /app` step (which runs before `USER app`) is
+load-bearing, not decorative. Without it, `storage.py`'s
+`DATA_FILE.parent.mkdir(...)` would fail with a permission error the
+first time a non-root process tried to create `app/data/`.
+
+**`.dockerignore` bug found and fixed by testing, not by reading the
+file.** The first draft used bare patterns (`__pycache__/`, `venv/`,
+etc.), copied from the project's `.gitignore` style. Built two throwaway
+images with a minimal `busybox` Dockerfile (`COPY . .`) and a canary file
+nested one directory deep (`app/__pycache__/nested.pyc`):
+- With `__pycache__/` (bare): `find /ctx -iname "*.pyc"` inside the built
+  image → `/ctx/app/__pycache__/nested.pyc` **still present**. Bug
+  confirmed.
+- With `**/__pycache__/`: same `find` → **no output**. Fix confirmed.
+
+Every cache/venv/secret pattern in the real `.dockerignore` uses the
+`**/` prefix as a direct result of this test, not by assumption.
+
+**Re-verified end-to-end after moving `Dockerfile`/`.dockerignore` from
+`backend/` to the repo root.** The `COPY` sources were updated to
+`backend/requirements.txt` and `backend/app`. Re-ran the full sequence
+above from the new location: build succeeded with a 25.63 kB context
+transfer (confirming `.dockerignore` is doing real work, not just
+present — the alternative, with `backend/venv/` included, would be
+orders of magnitude larger), non-root user confirmed again, `/health`
+confirmed again, full create/list smoke test confirmed again, and
+`docker run --rm task-tracker:dev find /app -maxdepth 2` showed only the
+five expected `app/*.py` files — no `tests/`, `data/`, or `__pycache__/`
+leaked into the image.
+
+**Not verified / left as-is:** whether `pytest`/`httpx` (test-only
+dependencies bundled in `backend/requirements.txt`) meaningfully affect
+image size was not measured with a `docker images` size comparison —
+only that both packages are present in the installed venv (confirmed via
+the `pip install` log listing both). See `mini-adr.md` for why the fix
+(splitting runtime vs. test dependencies) wasn't applied.

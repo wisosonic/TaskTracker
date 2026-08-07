@@ -59,3 +59,18 @@ As a user, I want to optionally add comments while creating a new task.
 - AC2: Each seeded comment gets a sequential id starting at 1.
 
 **AI assumption corrected:** the phrase *"Support updating/removing comments"* could naively read as "add `comments` to the existing `PATCH /tasks/{id}` body." I deliberately did **not** do that — mixing a bulk-replace field into `TaskUpdate` alongside dedicated add/delete endpoints would create two inconsistent ways to mutate the same list. Comments are managed exclusively through `POST/DELETE /tasks/{id}/comments[/{comment_id}]`.
+
+## Feature: Containerized Local Run
+
+**US-11 — Run the backend without setting up a Python environment**
+As a developer, I want to build and run the backend in a container so I can start it without creating a venv or installing dependencies directly on my machine.
+- AC1: `docker build -t task-tracker:dev .` from the repo root produces a runnable image.
+- AC2: `docker run -d -p 8000:8000 task-tracker:dev` serves the same API as running `uvicorn` directly — `GET /health` returns the same response shape.
+- AC3: The container process runs as a non-root user, not root.
+
+**US-12 — Trust that the image doesn't leak local files**
+As a developer, I want confidence that my local `.env`, `.git` history, and Python caches never end up inside a built image.
+- AC1: `.dockerignore` excludes `.env`, `.git`, virtual environments, and Python caches at any depth, not just at the build context's root.
+- AC2: The Dockerfile only copies `backend/requirements.txt` and `backend/app` — nothing else in the repo is ever copied in, regardless of `.dockerignore`.
+
+**AI assumption corrected:** the first `.dockerignore` draft assumed patterns like `__pycache__/` (borrowed from the project's `.gitignore`, which git matches recursively by default) would behave the same way for Docker. An empirical test proved otherwise — a bare pattern only matches at the build context's own root, not nested paths like `backend/app/__pycache__/` — before the file was finalized with `**/` prefixes throughout. See `mini-adr.md` and `verification.md` for the test that caught this.

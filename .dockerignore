@@ -1,0 +1,45 @@
+# Build context is now the repo root — patterns use ** so they match at any
+# depth (a bare pattern like `venv/` only matches at the context root, not
+# e.g. `backend/venv/`; confirmed empirically before writing this file).
+
+# VCS
+.git
+.gitignore
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+**/.pytest_cache/
+**/.mypy_cache/
+
+# Virtual environments
+**/venv/
+**/.venv/
+
+# Environment / secrets
+**/.env
+**/.env.*
+
+# Dependency / build artifacts
+**/node_modules/
+**/dist/
+**/build/
+**/*.egg-info/
+
+# OS / editor files
+**/.DS_Store
+**/Thumbs.db
+**/.idea/
+**/.vscode/
+**/*.swp
+
+# Not needed in the image — kept out of the build context too
+backend/tests/
+backend/app/data/
+frontend/
+docs/
+.github/
+README.md
+CLAUDE.md
+runner.sh

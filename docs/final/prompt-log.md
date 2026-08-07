@@ -266,3 +266,81 @@ Return the proposed architecture in a clearly separated way. Do not write code.
 
 AI returned: 
 1 architecture option was proposed as requested, focusing on a lightweight local-storage approach suitable for a first learning project.
+
+## Feature: Docker Containerization
+
+Unlike the two feature logs above (each delivered as a separate prompt
+sent to a chat tool, then implemented by hand), this feature was built
+directly through a live Claude Code session. The prompts below are the
+actual user turns from that conversation, quoted as sent — not a separate
+planning step written up afterward.
+
+**Prompt 1 — Initial Dockerfile request**
+> Create a Dockerfile and .dockerignore for the Module 4 Task Tracker.
+> Project context: Python 3.11 FastAPI app. App command should run
+> uvicorn app.main:app --host 0.0.0.0 --port 8000. The app exposes
+> /health. This module is not adding a database, auth, or deployment.
+> Dockerfile requirements: Use a multi-stage build. Use a Python 3.11
+> slim base image. Install dependencies from requirements.txt. Copy only
+> what the runtime needs. Create a non-root user named app. Switch to
+> USER app before CMD. Expose port 8000. Do not bake secrets into the
+> image. Do not use python:latest. Do not use uvicorn --reload in the
+> container CMD. .dockerignore requirements: Exclude .env, .git, venv,
+> .venv, __pycache__, .pytest_cache, node_modules if present, build
+> artifacts, and local OS/editor files. Constraints: Show me the diff
+> before applying. Do not modify application logic.
+
+AI returned: a design summary plus a diff for both new files
+(multi-stage `python:3.11-slim` build, non-root `app` user,
+`.dockerignore` covering every listed category). After reviewing the
+diff and replying "apply it," the AI wrote both files and — unprompted —
+went on to actually build the image, run it, curl `/health`, `exec` into
+the container to confirm the non-root user, and clean up afterward,
+rather than stopping once the files were written.
+
+**Prompt 2 — Security review**
+> Review the Dockerfile and identify any line that could copy secrets,
+> run as root, or make the image larger than necessary.
+
+AI returned: no secrets-copying issue and no root-runtime issue (both
+re-checked against the file rather than assumed from memory), but a real
+"image larger than necessary" finding — `requirements.txt` bundles
+`pytest`/`httpx` (test-only, confirmed via a grep across `backend/app/`
+that found no imports of either) alongside the runtime dependencies, and
+the Dockerfile's builder stage installs and copies all of it into the
+final image. Flagged as a fix to consider; not applied at that point.
+
+**Prompt 3 — Verification runbook**
+> Help me verify the Docker artifacts for Module 4... Give me exact
+> terminal commands to verify: 1. The image builds. 2. The container
+> starts on port 8000. 3. GET /health responds from inside the running
+> container mapping. 4. The container user is app, not root. 5.
+> .dockerignore excludes .env, .git, virtual environments, and caches. 6.
+> The Dockerfile does not copy secrets or use python:latest. Use these
+> names unless there is a conflict: image: task-tracker:dev, container:
+> tt-dev.
+
+AI returned: a runnable checklist of commands per item, including an
+empirical "canary file" test for item 5 instead of just grepping the
+ignore file — placing a `.pyc` inside `app/__pycache__/`, a path that
+*is* copied by the Dockerfile, and checking whether it survived into the
+built image. This test is what later exposed the real `.dockerignore`
+bug (see Prompt 4).
+
+**Prompt 4 — Move to repo root + document**
+> 1- Move the Dockerfile and .dockerignore file from backend/ to the main
+> directory. Make all the required changes to both files regarding the
+> pathes. 2- Update all the CLAUDE.md, README.md and all documentation
+> files in docs/final/ to introduce the docker design.
+
+AI returned: moved both files, updated the `COPY` sources to
+`backend/requirements.txt`/`backend/app`, and — before touching any
+documentation — actually ran the canary test designed in Prompt 3 for
+real. It found that the original bare `.dockerignore` patterns
+(`__pycache__/`, `venv/`, etc.) only matched at the build context's own
+root, not nested paths like `backend/app/__pycache__/`, and rewrote every
+pattern with a `**/` prefix. It then re-ran the full
+build/run/health-check/non-root verification from the new root location
+(confirming a 25.63 kB build-context transfer as evidence the ignore
+file was actually working) before updating `CLAUDE.md`, `README.md`,
+`mini-adr.md`, `verification.md`, `user-stories.md`, and this file.

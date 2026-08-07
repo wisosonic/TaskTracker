@@ -92,9 +92,69 @@ the errors the app raises on purpose (`HTTPException` → 404, Pydantic
 validation → 422), since Starlette resolves those via more specific
 handlers first.
 
+## Decision: Containerize the backend with a minimal multi-stage Dockerfile
+
+`Dockerfile` and `.dockerignore` live at the repo root. The build is
+multi-stage on `python:3.11-slim` (never `latest`): a `builder` stage
+installs dependencies from `backend/requirements.txt` into a virtualenv;
+the runtime stage copies only that virtualenv and `backend/app` into the
+final image, then creates a non-root system user named `app`, `chown`s
+`/app` to it, and switches to it (`USER app`) before `CMD`. The container
+runs `uvicorn app.main:app --host 0.0.0.0 --port 8000` directly, with no
+`--reload`.
+
+**Alternative considered:** a single-stage build (install and run in the
+same `FROM`). **Rejected** — it would leave pip's build tooling and
+download artifacts in the final image for no runtime benefit; a builder
+stage that's discarded after copying out the installed virtualenv keeps
+the final image to just the interpreter, the venv, and the app source.
+
+**Alternative considered:** run the container process as root (the
+`python:3.11-slim` default). **Rejected** — there's no reason the app
+needs root, so a dedicated non-root user (`app`) is created and switched
+to before `CMD`; `chown -R app:app /app` runs first so the app can still
+create `app/data/tasks.json` at runtime under that user.
+
+**Alternative considered / changed:** the `Dockerfile` was originally
+written and verified inside `backend/` (build context = `backend/`,
+`COPY requirements.txt .` / `COPY app ./app`). It was later moved to the
+repo root at explicit request, with those two `COPY` sources updated to
+`backend/requirements.txt` and `backend/app` and the build re-verified
+from the new location (build, run, non-root check, and `/health` all
+re-confirmed working after the move — see `verification.md`).
+
+**Known trade-off, not addressed:** `backend/requirements.txt` bundles
+runtime dependencies (`fastapi`, `uvicorn`, `pydantic`, `python-dotenv`)
+together with test-only ones (`pytest`, `httpx` — confirmed via grep that
+neither is imported anywhere under `backend/app/`, only under
+`backend/tests/`). Since the builder stage installs the whole file, the
+runtime image ships `pytest`/`httpx` and their transitive dependencies
+for no runtime benefit. The minimal fix (split into a runtime
+`requirements.txt` and a `requirements-dev.txt`, point the Dockerfile at
+only the former) was identified but **not applied**, to avoid changing
+`backend/requirements.txt`'s meaning for the existing local-setup and CI
+instructions without being asked.
+
+**Bug found and fixed via empirical testing, not just review:** the first
+draft of `.dockerignore` used bare patterns (`__pycache__/`, `venv/`,
+`.pytest_cache/`, etc.) copied from the project's `.gitignore` style.
+Building a throwaway image with a canary `.pyc` file nested one directory
+deep (`app/__pycache__/canary.pyc`) proved that a bare pattern only
+excludes matches at the build context's own root, not nested paths — the
+canary still appeared in the image. Confirmed the fix by re-running the
+same test with `**/__pycache__/` instead, which correctly excluded the
+nested file. Every cache/venv/secret pattern in `.dockerignore` uses the
+`**/` prefix for this reason.
+
 ## Out of scope (explicitly rejected, per constraints)
 
 Database/ORM migration, authentication, real-time comment sync, comment
 editing (only add/delete were requested), and notifications on new
 comments — none of these were requested and all were explicitly excluded
 by the task's own constraints.
+
+For the Docker work specifically: a CI step that builds, tests, or
+publishes the image; `docker-compose` or any multi-container
+orchestration; a mounted volume for task-data persistence; and a
+`HEALTHCHECK` instruction — none of these were requested, so none were
+added.

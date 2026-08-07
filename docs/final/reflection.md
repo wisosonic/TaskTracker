@@ -33,3 +33,18 @@ implemented the `Done -> InProgress` transition as valid by default (from a
 literal reading of a spec I gave it), and it took me actually reading its
 flag and telling it to fix the code — not just noting the issue — before
 the transition table was corrected and locked in with a regression test.
+
+One more moment it clearly helped, later, when I asked it to add a
+Dockerfile: it didn't stop at writing the file and asserting it was
+correct. It actually ran `docker build` and `docker run`, curled
+`/health` against the mapped port, and `exec`'d into the container to
+confirm the process was really running as the non-root user it claimed.
+When I separately asked it to review that same Dockerfile for secrets,
+root usage, and bloat, it went further than a read-through — it wrote a
+tiny throwaway image to empirically test whether `.dockerignore`'s
+patterns actually excluded a nested cache file, and caught a real bug: a
+bare pattern like `__pycache__/` only matches at the build context's own
+root, not nested paths, so the original file wouldn't have excluded
+`backend/app/__pycache__/` at all. That's not something I would have
+caught from reading the `.dockerignore` file myself; I'd have assumed it
+worked because it looked like the `.gitignore` I was used to.
