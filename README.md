@@ -261,9 +261,19 @@ CLAUDE.md                     guidance for Claude Code when working in this repo
 
 ## 10. Decisions and further reading
 
-Project-specific history and decisions live under `docs/final/` (the
-canonical copy going forward):
+Project-specific history, decisions, and evidence live under
+`docs/final/` (the canonical copy going forward):
 
+- [`docs/final/release-evidence.md`](docs/final/release-evidence.md) —
+  release summary, implemented features, test/build/security evidence,
+  known limitations, and a release recommendation.
+- [`docs/final/final-ai-review.md`](docs/final/final-ai-review.md) — a
+  full engineering review (architecture, code quality, testing, docs,
+  security, maintainability, technical debt, risks) and a final verdict.
+- [`docs/final/ai-playbook.md`](docs/final/ai-playbook.md) — a
+  development guide for AI assistants (and humans) working in this
+  repo: conventions, architecture rules, testing/documentation
+  requirements, and things AI must never do.
 - [`docs/final/mini-adr.md`](docs/final/mini-adr.md) — architectural
   decisions and rejected alternatives for the overdue filter, comments,
   the null-field validation fix, and the Docker containerization design.

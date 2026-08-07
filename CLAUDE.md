@@ -165,7 +165,12 @@ returns `200`.
 
 ## Docs worth knowing about
 
-`docs/final/` has project-specific history and decisions:
+`docs/final/` has project-specific history, decisions, and evidence:
+- `release-evidence.md` — release summary, test/build/security evidence,
+  known limitations, release recommendation.
+- `final-ai-review.md` — full engineering review and final verdict.
+- `ai-playbook.md` — development guide for AI assistants (and humans)
+  working in this repo; a broader companion to this file.
 - `mini-adr.md` — architectural decisions and rejected alternatives for the
   overdue filter, comments, the null-field validation fix, and the Docker
   containerization design.

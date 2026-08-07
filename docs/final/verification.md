@@ -425,3 +425,51 @@ image size was not measured with a `docker images` size comparison —
 only that both packages are present in the installed venv (confirmed via
 the `pip install` log listing both). See `mini-adr.md` for why the fix
 (splitting runtime vs. test dependencies) wasn't applied.
+
+## CI pipeline — red-to-green evidence
+
+`.github/workflows/ci.yml` has 5 recorded runs on the `final-project`
+branch as of this writing, confirmed via GitHub's public API
+(`GET /repos/wisosonic/TaskTracker/actions/runs?branch=final-project`):
+
+| Run # | Commit | Result | Title |
+|---|---|---|---|
+| 1 | `6c8c1ef` | ❌ failure | Add CI workflow: run pytest on push and pull_request to main |
+| 2 | `c8a41a4` | ✅ success | Fix CI: use python -m pytest so app package resolves on sys.path |
+| 3 | `a674817` | ✅ success | applying claim-vs-reality documentation audit and adding missing test |
+| 4 | `40a0290` | ✅ success | Fix stale CLAUDE.md claims about README run/test commands |
+| 5 | `dee9afb` | ✅ success | dockerizing the backend |
+
+**Run 1 failure — actual "Run tests" step output from GitHub Actions:**
+
+```
+ImportError while loading conftest '/home/runner/work/TaskTracker/TaskTracker/backend/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from app import storage
+E   ModuleNotFoundError: No module named 'app'
+Error: Process completed with exit code 4.
+```
+
+**Root cause:** the original "Run tests" step invoked bare `pytest`,
+which does not reliably add the current working directory
+(`backend/`, from `ci.yml`'s `defaults.run.working-directory`) onto
+`sys.path`. Without that, `tests/conftest.py`'s `from app import storage`
+can't resolve the `app` package once running on a GitHub Actions runner,
+even though the same command can appear to work in some local shells
+depending on how `PATH`/`sys.path` happen to be set up there.
+
+**Fix (commit `c8a41a4`):** changed the step to
+`python -m pytest tests/ -v`. The `python -m` invocation explicitly
+inserts the current working directory onto `sys.path` before running
+pytest, which resolves the `app` import. This exact `ModuleNotFoundError`
+was also reproduced directly in a local sandbox shell during this
+project's own Claude Code sessions (bare `pytest -v` failed the same way,
+`python -m pytest tests/ -v` succeeded) — confirming the root cause
+independently of the GitHub Actions log alone. This is why `README.md`
+and `CLAUDE.md` both document `python -m pytest tests/ -v` as the form
+CI actually relies on, with plain `pytest -v` kept as the local-dev
+command that depends on `pytest` being on `PATH` inside an activated
+venv.
+
+Every run since (`c8a41a4` through `dee9afb`) has stayed green — the CI
+job has not regressed since this fix.
