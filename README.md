@@ -28,12 +28,12 @@ minimal and is not intended to be production-ready.
   explicit `null` on `PATCH` with a `422`, instead of corrupting the task
   — see section 9 below. Genuinely optional fields (`assignee`,
   `due_date`) can still be nulled to clear them.
-- Data is stored in a local JSON file (`backend/app/data/tasks.json`),
+- Data is stored in a local JSON file (`app/data/tasks.json`),
   created automatically on first write. There is no database.
 
 ## 2. Prerequisites
 
-- Python 3.11 (verified: `backend/venv` reports `Python 3.11.2`)
+- Python 3.11 (verified: `venv` reports `Python 3.11.2`)
 - `pip`
 - A browser, to use the frontend (no build tooling required)
 - Docker (optional — only needed to run the backend in a container via
@@ -45,13 +45,12 @@ minimal and is not intended to be production-ready.
 From the repo root:
 
 ```bash
-cd backend
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-`backend/requirements.txt` currently pins:
+`requirements.txt` currently pins:
 
 ```
 fastapi==0.115.6
@@ -72,7 +71,6 @@ if they drift.
 Start the backend, from the repo root:
 
 ```bash
-cd backend
 source venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
@@ -113,7 +111,7 @@ serves the frontend.
 The backend can also be built and run in a container instead of a venv.
 The `Dockerfile` and `.dockerignore` live at the repo root, and the build
 context is the repo root too — the Dockerfile copies
-`backend/requirements.txt` and `backend/app` explicitly, so nothing else
+`requirements.txt` and `app` explicitly, so nothing else
 in the repo ends up in the image.
 
 Build the image, from the repo root:
@@ -166,7 +164,6 @@ docker rm -f task-tracker
 From the repo root:
 
 ```bash
-cd backend
 source venv/bin/activate
 pytest -v
 ```
@@ -175,7 +172,7 @@ If `pytest` isn't on `PATH` in your environment, run it as a module
 instead: `python -m pytest tests/ -v`. Both invoke the same suite.
 
 Tests run against an isolated temporary JSON file (via a `tmp_path`-based
-fixture in `backend/tests/conftest.py`), so running the suite never
+fixture in `tests/conftest.py`), so running the suite never
 touches your real `app/data/tasks.json`.
 
 ## 7. CI workflow summary
@@ -183,8 +180,8 @@ touches your real `app/data/tasks.json`.
 `.github/workflows/ci.yml` defines a single `test` job that runs on every
 push (all branches) and on pull requests targeting `main`:
 
-- Runs on `ubuntu-latest`, with `backend/` as the working directory for
-  every step.
+- Runs on `ubuntu-latest`, with the repository root as the working directory
+  for every step.
 - Checks out the repo (`actions/checkout@v4`).
 - Sets up Python 3.11 (`actions/setup-python@v5`, `python-version: '3.11'`).
 - Installs dependencies: `pip install --upgrade pip` then
@@ -198,21 +195,20 @@ There are no build, lint, or deployment steps in CI.
 ```
 Dockerfile                    multi-stage image build (repo root, see section 5)
 .dockerignore                 build-context exclusions for the Dockerfile
-backend/
-  app/
-    main.py            FastAPI app + all routes
-    models.py           Pydantic request/response models
-    business_rules.py   status-transition rules + overdue computation
-    storage.py           JSON-file-backed persistence
-    config.py             PORT / APP_ENV via .env
-    data/
-      tasks.json          generated at runtime, not committed
-  tests/
-    conftest.py           pytest fixtures (isolated temp storage)
-    test_tasks.py          route tests (CRUD, status transitions, validation)
-    test_overdue.py        due date + overdue filter tests
-    test_comments.py       task comment tests
-  requirements.txt
+app/
+  main.py              FastAPI app + all routes
+  models.py            Pydantic request/response models
+  business_rules.py    status-transition rules + overdue computation
+  storage.py           JSON-file-backed persistence
+  config.py            PORT / APP_ENV via .env
+  data/
+    tasks.json         generated at runtime, not committed
+tests/
+  conftest.py          pytest fixtures (isolated temp storage)
+  test_tasks.py        route tests (CRUD, status transitions, validation)
+  test_overdue.py      due date + overdue filter tests
+  test_comments.py     task comment tests
+requirements.txt
 frontend/
   index.html               Kanban board (fetches the API directly)
 docs/
@@ -229,7 +225,7 @@ CLAUDE.md                     guidance for Claude Code when working in this repo
 - **No auth.** There is no login, session, or API key — every route is
   open. Do not treat this as suitable for untrusted networks.
 - **No database.** Persistence is a single JSON file
-  (`backend/app/data/tasks.json`), loaded into memory on process start and
+  (`app/data/tasks.json`), loaded into memory on process start and
   rewritten in full on every mutation. There's no migration story and no
   concurrent-writer safety beyond what a single process gives you.
 - **No deployment pipeline.** A `Dockerfile` (repo root, see section 5)

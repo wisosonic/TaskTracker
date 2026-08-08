@@ -336,8 +336,8 @@ source rather than restating the old file's wording. Before accepting the
 diff, four of its claims were independently checked by hand rather than
 taken on trust:
 
-- **Python version.** Claimed: 3.11 (`backend/venv` reports 3.11.2).
-  Verified by running `[your command, e.g. backend/venv/bin/python3 --version]`
+- **Python version.** Claimed: 3.11 (`venv` reports 3.11.2).
+  Verified by running `[your command, e.g. venv/bin/python3 --version]`
   → `[output]`.
 - **Run command flag gap.** Claimed: the course's stated run command
   (`uvicorn app.main:app --reload --port 8000`) omits the `--host=0.0.0.0`
@@ -345,7 +345,7 @@ taken on trust:
   `[grep/cat runner.sh, or ran both commands and compared]` → `[output]`.
 - **Test command mismatch.** Claimed: `README.md` documents
   `python -m pytest tests/ -v`, not the shorter `pytest -v`. Verified by
-  `[cat README.md's test section / ran both from backend/ with venv active]`
+  `[cat README.md's test section / ran both from the repository root with venv active]`
   → `[output]`.
 - **Status-transition rule correction.** Claimed: the old CLAUDE.md's
   "ToDo -> InProgress -> InProgress -> Done" wrongly implied a task could
@@ -409,10 +409,10 @@ Every cache/venv/secret pattern in the real `.dockerignore` uses the
 
 **Re-verified end-to-end after moving `Dockerfile`/`.dockerignore` from
 `backend/` to the repo root.** The `COPY` sources were updated to
-`backend/requirements.txt` and `backend/app`. Re-ran the full sequence
+`requirements.txt` and `app`. Re-ran the full sequence
 above from the new location: build succeeded with a 25.63 kB context
 transfer (confirming `.dockerignore` is doing real work, not just
-present — the alternative, with `backend/venv/` included, would be
+present — the alternative, with `venv/` included, would be
 orders of magnitude larger), non-root user confirmed again, `/health`
 confirmed again, full create/list smoke test confirmed again, and
 `docker run --rm task-tracker:dev find /app -maxdepth 2` showed only the
@@ -420,7 +420,7 @@ five expected `app/*.py` files — no `tests/`, `data/`, or `__pycache__/`
 leaked into the image.
 
 **Not verified / left as-is:** whether `pytest`/`httpx` (test-only
-dependencies bundled in `backend/requirements.txt`) meaningfully affect
+dependencies bundled in `requirements.txt`) meaningfully affect
 image size was not measured with a `docker images` size comparison —
 only that both packages are present in the installed venv (confirmed via
 the `pip install` log listing both). See `mini-adr.md` for why the fix
@@ -443,7 +443,7 @@ branch as of this writing, confirmed via GitHub's public API
 **Run 1 failure — actual "Run tests" step output from GitHub Actions:**
 
 ```
-ImportError while loading conftest '/home/runner/work/TaskTracker/TaskTracker/backend/tests/conftest.py'.
+ImportError while loading conftest '/home/runner/work/TaskTracker/TaskTracker/tests/conftest.py'.
 tests/conftest.py:4: in <module>
     from app import storage
 E   ModuleNotFoundError: No module named 'app'
@@ -452,7 +452,7 @@ Error: Process completed with exit code 4.
 
 **Root cause:** the original "Run tests" step invoked bare `pytest`,
 which does not reliably add the current working directory
-(`backend/`, from `ci.yml`'s `defaults.run.working-directory`) onto
+(`backend/`, from the former `ci.yml` `defaults.run.working-directory`) onto
 `sys.path`. Without that, `tests/conftest.py`'s `from app import storage`
 can't resolve the `app` package once running on a GitHub Actions runner,
 even though the same command can appear to work in some local shells

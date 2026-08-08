@@ -21,7 +21,7 @@ and pull request to `main`.
 
 ## Technology stack
 
-- Python 3.11 (verified: `backend/venv` reports `3.11.2`)
+- Python 3.11 (verified: `venv` reports `3.11.2`)
 - FastAPI 0.115.6
 - Pydantic v2 (2.10.4)
 - Uvicorn 0.34.0 (`uvicorn[standard]`)
@@ -38,21 +38,20 @@ and pull request to `main`.
 ```
 Dockerfile                    multi-stage image build (repo root)
 .dockerignore                 build-context exclusions for the Dockerfile
-backend/
-  app/
-    main.py            FastAPI app + all routes
-    models.py           Pydantic request/response models
-    business_rules.py   status-transition rules + overdue computation
-    storage.py           JSON-file-backed persistence
-    config.py             PORT / APP_ENV via .env
-    data/
-      tasks.json          generated at runtime, not committed
-  tests/
-    conftest.py           pytest fixtures (isolated temp storage)
-    test_tasks.py          route tests (CRUD, status transitions, validation)
-    test_overdue.py        due date + overdue filter tests
-    test_comments.py       task comment tests
-  requirements.txt
+app/
+  main.py              FastAPI app + all routes
+  models.py            Pydantic request/response models
+  business_rules.py    status-transition rules + overdue computation
+  storage.py           JSON-file-backed persistence
+  config.py            PORT / APP_ENV via .env
+  data/
+    tasks.json         generated at runtime, not committed
+tests/
+  conftest.py          pytest fixtures (isolated temp storage)
+  test_tasks.py        route tests (CRUD, status transitions, validation)
+  test_overdue.py      due date + overdue filter tests
+  test_comments.py     task comment tests
+requirements.txt
 frontend/
   index.html               Kanban board (fetches the API directly)
 docs/                        release evidence, AI review, this playbook,
@@ -135,7 +134,7 @@ CLAUDE.md                     machine-loaded guidance for Claude Code
 ## Testing requirements
 
 - Every route/behavior change needs a corresponding test in
-  `backend/tests/`; `conftest.py`'s `_reset_storage` autouse fixture
+  `tests/`; `conftest.py`'s `_reset_storage` autouse fixture
   guarantees isolation (a fresh temp JSON file, in-memory store reset
   before and after each test).
 - When a bug is found and fixed, add a regression test that reproduces
@@ -225,8 +224,8 @@ Decision/Alternatives sections.)*
 - Push triggers CI on every branch; pull requests targeting `main`
   additionally require that check to pass before merge (branch
   protection confirmed configured).
-- Run the backend test suite via `python -m pytest tests/ -v` from
-  `backend/` — this is the form CI actually relies on; bare `pytest -v`
+- Run the backend test suite via `python -m pytest tests/ -v` from the
+  repository root — this is the form CI actually relies on; bare `pytest -v`
   works locally when `pytest` is on `PATH` inside an activated venv, but
   is not guaranteed to resolve the `app` package in every environment
   (it failed exactly this way in CI once — see `release-evidence.md`).

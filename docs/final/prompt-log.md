@@ -305,7 +305,7 @@ rather than stopping once the files were written.
 AI returned: no secrets-copying issue and no root-runtime issue (both
 re-checked against the file rather than assumed from memory), but a real
 "image larger than necessary" finding — `requirements.txt` bundles
-`pytest`/`httpx` (test-only, confirmed via a grep across `backend/app/`
+`pytest`/`httpx` (test-only, confirmed via a grep across `app/`
 that found no imports of either) alongside the runtime dependencies, and
 the Dockerfile's builder stage installs and copies all of it into the
 final image. Flagged as a fix to consider; not applied at that point.
@@ -334,11 +334,11 @@ bug (see Prompt 4).
 > files in docs/final/ to introduce the docker design.
 
 AI returned: moved both files, updated the `COPY` sources to
-`backend/requirements.txt`/`backend/app`, and — before touching any
+`requirements.txt`/`app`, and — before touching any
 documentation — actually ran the canary test designed in Prompt 3 for
 real. It found that the original bare `.dockerignore` patterns
 (`__pycache__/`, `venv/`, etc.) only matched at the build context's own
-root, not nested paths like `backend/app/__pycache__/`, and rewrote every
+root, not nested paths like `app/__pycache__/`, and rewrote every
 pattern with a `**/` prefix. It then re-ran the full
 build/run/health-check/non-root verification from the new root location
 (confirming a 25.63 kB build-context transfer as evidence the ignore

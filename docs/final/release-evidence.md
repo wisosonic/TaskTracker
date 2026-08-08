@@ -9,7 +9,7 @@
 ## Release summary
 
 This is the Module 4 checkpoint of the Task Tracker: a FastAPI backend
-(`backend/app/`) with JSON-file persistence, a vanilla-JS Kanban frontend
+(`app/`) with JSON-file persistence, a vanilla-JS Kanban frontend
 (`frontend/index.html`), a GitHub Actions CI workflow
 (`.github/workflows/ci.yml`), and a multi-stage Docker image (`Dockerfile`,
 repo root) for running the backend in a container. It is explicitly a
@@ -89,7 +89,7 @@ findings) separately caught two stale `CLAUDE.md` claims about
 
 - **CI: green.** 4 consecutive passing runs after 1 historical failure.
   Root cause of the failure: the original "Run tests" step invoked bare
-  `pytest`, which doesn't reliably add `backend/` to `sys.path` on a
+  `pytest`, which did not reliably add the former `backend/` directory to `sys.path` on a
   GitHub Actions runner, so `tests/conftest.py`'s `from app import
   storage` failed with `ModuleNotFoundError`. Fixed by switching to
   `python -m pytest tests/ -v`, which explicitly inserts the working
@@ -97,7 +97,7 @@ findings) separately caught two stale `CLAUDE.md` claims about
   same failure/fix in a local sandbox shell, not just reading the
   GitHub Actions log.
 - **Docker: verified end-to-end**, twice — once with the Dockerfile
-  inside `backend/`, and again after moving it to the repo root. Both
+  inside the former `backend/` directory, and again after moving it to the repo root. Both
   times: image builds, container starts on port 8000, `GET /health`
   returns 200, a full create/list smoke test succeeds, the process runs
   as non-root (`uid=999(app)`), and the non-root user can actually write
@@ -128,20 +128,20 @@ part of `documentation-audit.md`, but the closest existing "security
 checks" evidence in the repo.)*
 
 - **No secrets baked into the image.** The Dockerfile only `COPY`s
-  `backend/requirements.txt` and `backend/app` — no `.env`, no
+  `requirements.txt` and `app` — no `.env`, no
   credentials, and `.dockerignore` excludes `.env`/`.env.*` from the
   build context regardless.
 - **Non-root confirmed**, not just declared: `docker exec ... whoami` →
   `app`; `id` → `uid=999(app) gid=999(app) groups=999(app)`.
 - **Base image pinned**: `python:3.11-slim` in both build stages,
   `latest` never used.
-- **Unresolved:** `backend/requirements.txt` bundles test-only
+- **Unresolved:** `requirements.txt` bundles test-only
   dependencies (`pytest`, `httpx` — confirmed via grep to be unused
-  under `backend/app/`) together with runtime ones. Since the Docker
+  under `app/`) together with runtime ones. Since the Docker
   builder stage installs the whole file, the runtime image ships both
   test packages and their transitive dependencies for no runtime
   benefit. Identified, not fixed, to avoid changing
-  `backend/requirements.txt`'s meaning for existing setup/CI
+  `requirements.txt`'s meaning for existing setup/CI
   instructions without being asked.
 
 ## Known limitations

@@ -96,8 +96,8 @@ handlers first.
 
 `Dockerfile` and `.dockerignore` live at the repo root. The build is
 multi-stage on `python:3.11-slim` (never `latest`): a `builder` stage
-installs dependencies from `backend/requirements.txt` into a virtualenv;
-the runtime stage copies only that virtualenv and `backend/app` into the
+installs dependencies from `requirements.txt` into a virtualenv;
+the runtime stage copies only that virtualenv and `app` into the
 final image, then creates a non-root system user named `app`, `chown`s
 `/app` to it, and switches to it (`USER app`) before `CMD`. The container
 runs `uvicorn app.main:app --host 0.0.0.0 --port 8000` directly, with no
@@ -119,20 +119,20 @@ create `app/data/tasks.json` at runtime under that user.
 written and verified inside `backend/` (build context = `backend/`,
 `COPY requirements.txt .` / `COPY app ./app`). It was later moved to the
 repo root at explicit request, with those two `COPY` sources updated to
-`backend/requirements.txt` and `backend/app` and the build re-verified
+`requirements.txt` and `app` and the build re-verified
 from the new location (build, run, non-root check, and `/health` all
 re-confirmed working after the move — see `verification.md`).
 
-**Known trade-off, not addressed:** `backend/requirements.txt` bundles
+**Known trade-off, not addressed:** `requirements.txt` bundles
 runtime dependencies (`fastapi`, `uvicorn`, `pydantic`, `python-dotenv`)
 together with test-only ones (`pytest`, `httpx` — confirmed via grep that
-neither is imported anywhere under `backend/app/`, only under
-`backend/tests/`). Since the builder stage installs the whole file, the
+neither is imported anywhere under `app/`, only under
+`tests/`). Since the builder stage installs the whole file, the
 runtime image ships `pytest`/`httpx` and their transitive dependencies
 for no runtime benefit. The minimal fix (split into a runtime
 `requirements.txt` and a `requirements-dev.txt`, point the Dockerfile at
 only the former) was identified but **not applied**, to avoid changing
-`backend/requirements.txt`'s meaning for the existing local-setup and CI
+`requirements.txt`'s meaning for the existing local-setup and CI
 instructions without being asked.
 
 **Bug found and fixed via empirical testing, not just review:** the first

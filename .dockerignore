@@ -1,6 +1,6 @@
 # Build context is now the repo root — patterns use ** so they match at any
 # depth (a bare pattern like `venv/` only matches at the context root, not
-# e.g. `backend/venv/`; confirmed empirically before writing this file).
+# e.g. `venv/`; confirmed empirically before writing this file).
 
 # VCS
 .git
@@ -35,8 +35,8 @@
 **/*.swp
 
 # Not needed in the image — kept out of the build context too
-backend/tests/
-backend/app/data/
+tests/
+app/data/
 frontend/
 docs/
 .github/

@@ -11,6 +11,6 @@ venv/
 
 *.db
 
-backend/app/data/
+app/data/
 
 .DS_Store

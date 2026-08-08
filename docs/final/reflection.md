@@ -45,6 +45,6 @@ tiny throwaway image to empirically test whether `.dockerignore`'s
 patterns actually excluded a nested cache file, and caught a real bug: a
 bare pattern like `__pycache__/` only matches at the build context's own
 root, not nested paths, so the original file wouldn't have excluded
-`backend/app/__pycache__/` at all. That's not something I would have
+`app/__pycache__/` at all. That's not something I would have
 caught from reading the `.dockerignore` file myself; I'd have assumed it
 worked because it looked like the `.gitignore` I was used to.

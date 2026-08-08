@@ -10,7 +10,7 @@ build tooling — deliberately kept minimal.
 
 ## 1. Tech stack
 
-- Python 3.11 (verified: `backend/venv` reports 3.11.2)
+- Python 3.11 (verified: `venv` reports 3.11.2)
 - FastAPI 0.115.6
 - Pydantic v2 (2.10.4)
 - Uvicorn 0.34.0 (`uvicorn[standard]`)
@@ -23,7 +23,6 @@ build tooling — deliberately kept minimal.
 ## 2. Run command
 
 ```bash
-cd backend
 source venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
@@ -37,7 +36,6 @@ you need network access; the shorter form above is host-local only.
 ## 3. Test command
 
 ```bash
-cd backend
 source venv/bin/activate
 pytest -v
 ```
@@ -45,11 +43,11 @@ pytest -v
 Verified: `README.md` documents the same `pytest -v` command, with
 `python -m pytest tests/ -v` (module invocation with an explicit `tests/`
 path) noted as a fallback if `pytest` isn't on `PATH`. Both run the same
-suite from `backend/` with the venv active.
+suite from the repository root with the venv active.
 
 ## 4. Architecture summary
 
-Backend (`backend/app/`):
+Backend (`app/`):
 - `main.py` — FastAPI app instance and every route (`/health`, `/tasks`
   CRUD, `/tasks/{id}/comments` sub-resource). Routes stay thin: validate via
   the payload model, call `storage`, call `business_rules.to_task_out`,
@@ -71,7 +69,7 @@ Frontend:
 - `frontend/index.html` — single self-contained file (HTML/CSS/JS), no
   framework, no build step. Talks to the API directly via `fetch()`.
 
-Tests (`backend/tests/`):
+Tests (`tests/`):
 - `conftest.py` — fixtures; monkeypatches `storage.DATA_FILE` to a
   `tmp_path` so tests never touch real data.
 - `test_tasks.py` — CRUD routes, status-transition validation, null-field
@@ -134,8 +132,8 @@ allowed, so the frontend works regardless of which port serves it.
 ## 8. Docker
 
 `Dockerfile` and `.dockerignore` live at the **repo root** (not
-`backend/`); the build context is the repo root, and the Dockerfile
-copies `backend/requirements.txt` and `backend/app` explicitly — nothing
+in a nested backend directory); the build context is the repo root, and the Dockerfile
+copies `requirements.txt` and `app` explicitly — nothing
 else in the repo reaches the image. Verified: the image was actually built
 and run (`docker build . && docker run ...`), not just inspected, and
 confirmed the process runs as a non-root `app` user and `GET /health`
@@ -145,7 +143,7 @@ returns `200`.
   dependencies into a venv; the runtime stage (also `python:3.11-slim`,
   never `latest`) copies only that venv plus `app/` — no test deps,
   `requirements.txt`, tests, docs, or frontend files ship in the image.
-  `pytest`/`httpx` from `backend/requirements.txt` are test-only and do
+  `pytest`/`httpx` from `requirements.txt` are test-only and do
   end up in the image today since there's a single requirements file;
   see `docs/final/mini-adr.md` for the trade-off.
 - Runs as a non-root system user named `app` (`USER app` set immediately
@@ -154,7 +152,7 @@ returns `200`.
 - `.dockerignore` patterns use `**/` prefixes (e.g. `**/__pycache__/`, not
   bare `__pycache__/`) — confirmed empirically that a bare pattern only
   matches at the build-context root, not nested paths like
-  `backend/app/__pycache__/`.
+  `app/__pycache__/`.
 - Task data written inside a running container
   (`/app/app/data/tasks.json`) is **not** persisted outside it; no volume
   is mounted by default.

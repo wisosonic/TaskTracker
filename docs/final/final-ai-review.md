@@ -42,7 +42,7 @@ overselling.
 *(Reused from `CLAUDE.md`'s architecture summary — not originally part
 of `ai-review-triage.md`, but the most direct source for this section.)*
 
-Backend (`backend/app/`) has a clean separation of concerns: `main.py`
+Backend (`app/`) has a clean separation of concerns: `main.py`
 holds every route and stays thin (validate via the payload model, call
 `storage`, call `business_rules.to_task_out`, return); `models.py` holds
 Pydantic request/response models (`TaskCreate`/`TaskUpdate` with
@@ -156,7 +156,7 @@ invented here.
 
 ## Technical debt
 
-- `backend/requirements.txt` bundles runtime dependencies (`fastapi`,
+- `requirements.txt` bundles runtime dependencies (`fastapi`,
   `uvicorn`, `pydantic`, `python-dotenv`) together with test-only ones
   (`pytest`, `httpx`), causing the Docker runtime image to ship
   unnecessary packages. Identified, not fixed, to avoid changing the
@@ -187,7 +187,7 @@ invented here.
 
 ## Recommendations
 
-1. Split `backend/requirements.txt` into runtime and test/dev
+1. Split `requirements.txt` into runtime and test/dev
    dependency files, and point the Dockerfile's builder stage at only
    the runtime one.
 2. Add a lint/format step (e.g. `ruff`) to CI now that the documentation

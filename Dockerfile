@@ -8,7 +8,7 @@ WORKDIR /build
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-COPY backend/requirements.txt .
+COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
@@ -21,7 +21,7 @@ RUN groupadd --system app \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY backend/app ./app
+COPY app ./app
 
 RUN chown -R app:app /app
 

@@ -71,6 +71,6 @@ As a developer, I want to build and run the backend in a container so I can star
 **US-12 — Trust that the image doesn't leak local files**
 As a developer, I want confidence that my local `.env`, `.git` history, and Python caches never end up inside a built image.
 - AC1: `.dockerignore` excludes `.env`, `.git`, virtual environments, and Python caches at any depth, not just at the build context's root.
-- AC2: The Dockerfile only copies `backend/requirements.txt` and `backend/app` — nothing else in the repo is ever copied in, regardless of `.dockerignore`.
+- AC2: The Dockerfile only copies `requirements.txt` and `app` — nothing else in the repo is ever copied in, regardless of `.dockerignore`.
 
-**AI assumption corrected:** the first `.dockerignore` draft assumed patterns like `__pycache__/` (borrowed from the project's `.gitignore`, which git matches recursively by default) would behave the same way for Docker. An empirical test proved otherwise — a bare pattern only matches at the build context's own root, not nested paths like `backend/app/__pycache__/` — before the file was finalized with `**/` prefixes throughout. See `mini-adr.md` and `verification.md` for the test that caught this.
+**AI assumption corrected:** the first `.dockerignore` draft assumed patterns like `__pycache__/` (borrowed from the project's `.gitignore`, which git matches recursively by default) would behave the same way for Docker. An empirical test proved otherwise — a bare pattern only matches at the build context's own root, not nested paths like `app/__pycache__/` — before the file was finalized with `**/` prefixes throughout. See `mini-adr.md` and `verification.md` for the test that caught this.
