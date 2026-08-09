@@ -81,6 +81,14 @@ requested.
 
 Commands beyond those above are not confirmed.
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs `python -m pytest tests/ -v` on every push
+(all branches) and on pull requests targeting `main`. It installs
+dependencies from `requirements.txt` first; there is no build, lint, or
+deploy step. `main` has a required-status-check rule configured, so a
+failing run blocks a merge in practice.
+
 ## Visible business rules
 
 ### Tasks
