@@ -163,15 +163,20 @@ returns `200`.
 
 ## Docs worth knowing about
 
-`docs/final/` has project-specific history, decisions, and evidence:
-- `release-evidence.md` — release summary, test/build/security evidence,
-  known limitations, release recommendation.
-- `final-ai-review.md` — full engineering review and final verdict.
-- `ai-playbook.md` — development guide for AI assistants (and humans)
-  working in this repo; a broader companion to this file.
+Top of `docs/` — required final-project evidence/guide docs:
+- `release-evidence.md` — baseline, CI evidence, Docker evidence, and a
+  documentation claim-vs-reality log, all checked live.
+- `final-ai-review.md` — AGENTS.md guardrail check, AI code review and
+  security mini-logs, a manual check, a rejected AI output, and an
+  ownership statement.
+- `ai-playbook.md` — personal rules for working with AI after the course.
+
+`docs/final/` has per-checkpoint project-specific history and decisions:
 - `mini-adr.md` — architectural decisions and rejected alternatives for the
   overdue filter, comments, the null-field validation fix, and the Docker
   containerization design.
+- `security-review.md` — a static security pass, re-graded in
+  `docs/final-ai-review.md`.
 - `user-stories.md`, `reflection.md`, `verification.md`, `prompt-log.md` —
   requirements and process history for this course project.
 

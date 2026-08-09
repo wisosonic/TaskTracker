@@ -9,6 +9,67 @@ section 5); this is packaging for local convenience, not a deployment
 pipeline or production hardening. This project is deliberately kept
 minimal and is not intended to be production-ready.
 
+## Final Project
+
+Branch reviewed: `final-project`
+
+### What this submission demonstrates
+
+- Existing Task Tracker app still runs inside the intended course scope
+  — no new product features (comments, auth, a production database, or
+  unrelated UI changes) were added during this pass; the only structural
+  change was a path-only move of `backend/` up to the repo root
+  (confirmed zero content lines changed via `git show f5a2b3e`).
+- CI runs the pytest suite on push and pull request, and the latest run
+  on this branch is green.
+- Docker image builds and runs with `/health` returning `200`.
+- AI review, security, and ownership evidence is in `docs/`.
+
+### How to run locally
+
+```bash
+python3 -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+### How to run tests
+
+```bash
+source venv/bin/activate
+python -m pytest tests/ -v
+```
+
+### How to run with Docker
+
+```bash
+docker build -t task-tracker:dev .
+docker run -d --name task-tracker -p 8000:8000 task-tracker:dev
+curl -i http://localhost:8000/health
+```
+
+### Evidence files
+
+- [`docs/release-evidence.md`](docs/release-evidence.md)
+- [`docs/final-ai-review.md`](docs/final-ai-review.md)
+- [`docs/ai-playbook.md`](docs/ai-playbook.md)
+
+### AI assistance summary
+
+AI helped draft or review: CI workflow design, the Dockerfile and
+`.dockerignore`, documentation (README/AGENTS.md/docs), a security
+mini-review, and debugging a CI failure and a `.dockerignore` pattern
+bug. I verified the work by: running the full test suite (41 passed),
+starting the app and hitting `/health` and several other endpoints live,
+building and running the Docker image and checking its non-root user,
+checking the actual GitHub Actions run history via the API, and manually
+searching the git history for a leaked `.env` (found none). One AI
+suggestion I rejected or corrected: an early status-transition table
+allowed `Done -> InProgress` by default from a literal spec reading — I
+caught it, required a fix, and it's now enforced by a regression test
+(`test_patch_invalid_transition_done_to_inprogress_returns_422`).
+
 ## 1. Project overview
 
 - Task CRUD: create, list (with filters), get by id, update, delete.
@@ -257,26 +318,31 @@ CLAUDE.md                     guidance for Claude Code when working in this repo
 
 ## 10. Decisions and further reading
 
-Project-specific history, decisions, and evidence live under
-`docs/final/` (the canonical copy going forward):
+Three required evidence/guide documents live at the top of `docs/`:
 
-- [`docs/final/release-evidence.md`](docs/final/release-evidence.md) —
-  release summary, implemented features, test/build/security evidence,
-  known limitations, and a release recommendation.
-- [`docs/final/final-ai-review.md`](docs/final/final-ai-review.md) — a
-  full engineering review (architecture, code quality, testing, docs,
-  security, maintainability, technical debt, risks) and a final verdict.
-- [`docs/final/ai-playbook.md`](docs/final/ai-playbook.md) — a
-  development guide for AI assistants (and humans) working in this
-  repo: conventions, architecture rules, testing/documentation
-  requirements, and things AI must never do.
+- [`docs/release-evidence.md`](docs/release-evidence.md) — baseline,
+  CI evidence, Docker evidence, and a documentation claim-vs-reality
+  log, all checked live against this branch.
+- [`docs/final-ai-review.md`](docs/final-ai-review.md) — AGENTS.md
+  guardrail check, an AI code review mini-log, an AI security
+  mini-review, a manual security check, one rejected AI output, and an
+  ownership statement.
+- [`docs/ai-playbook.md`](docs/ai-playbook.md) — personal rules for
+  working with AI after the course: when I reach for it, when I don't,
+  non-negotiables, review rules, and open questions.
+
+Per-checkpoint history and decisions live under `docs/final/` (kept for
+context, not required for grading):
+
 - [`docs/final/mini-adr.md`](docs/final/mini-adr.md) — architectural
   decisions and rejected alternatives for the overdue filter, comments,
   the null-field validation fix, and the Docker containerization design.
+- [`docs/final/security-review.md`](docs/final/security-review.md) — a
+  static, read-only security pass whose findings are re-graded in
+  `docs/final-ai-review.md`'s "AI security mini-review."
 - `docs/final/user-stories.md`, `reflection.md`, `verification.md`,
   `prompt-log.md` — requirements and process history for this course
   project.
 
 An earlier snapshot of these same documents lives in `docs/midcourse/`
-(from the midcourse checkpoint) and is kept for history only — treat
-`docs/final/` as authoritative.
+(from the midcourse checkpoint) and is kept for history only.
